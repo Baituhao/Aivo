@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Aivo Live2D</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 100vw; height: 100vh;
+      background: linear-gradient(160deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+    }
+
+    /* 星空粒子背景 */
+    #stars-canvas {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    /* Live2D pixi canvas */
+    #live2d-canvas {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+    }
+
+    /* 加载提示 */
+    #loading {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center; color: rgba(255,255,255,0.9);
+      pointer-events: none;
+      transition: opacity 0.8s ease;
+    }
+    #loading .avatar-placeholder {
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      margin: 0 auto 20px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 52px;
+      box-shadow: 0 0 40px rgba(102,126,234,0.6);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 40px rgba(102,126,234,0.6); transform: scale(1); }
+      50% { box-shadow: 0 0 70px rgba(118,75,162,0.9); transform: scale(1.05); }
+    }
+    #loading h2 { font-size: 22px; font-weight: 300; letter-spacing: 3px; margin-bottom: 8px; }
+    #loading p  { font-size: 13px; opacity: 0.6; letter-spacing: 1px; }
+    #loading .dots span {
+      display: inline-block; width: 6px; height: 6px;
+      background: #667eea; border-radius: 50%; margin: 0 3px;
+      animation: bounce 1.2s infinite;
+    }
+    #loading .dots span:nth-child(2) { animation-delay: 0.2s; }
+    #loading .dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+
+    /* 状态徽章 */
+    #status-badge {
+      position: absolute; bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 20px; padding: 6px 16px;
+      color: #fff; font-size: 13px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="stars-canvas"></canvas>
+  <canvas id="live2d-canvas"></canvas>
+
+  <div id="loading">
+    <div class="avatar-placeholder">🎭</div>
+    <h2>A I V O</h2>
+    <p>正在加载角色形象</p>
+    <div class="dots" style="margin-top:14px">
+      <span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <div id="status-badge"></div>
+
+  <script>
+    /* ── 依次加载 CDN 脚本，全部就绪后再启动 Live2D ── */
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('Failed to load: ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function loadDependencies() {
+      await loadScript('https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js');
+      await loadScript('https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js');
+      // Cubism 2 SDK (for Shizuku)
+      await loadScript('https://cdn.jsdelivr.net/gh/dylanNew/live2d/webgl/Live2D/lib/live2d.min.js');
+      await loadScript('https://cdn.jsdelivr.net/npm/pixi-live2d-display/dist/index.min.js');
+      initLive2D();
+    }
+
+    /* ── 星空背景 ── */
+    (function () {
+      const c = document.getElementById('stars-canvas');
+      const ctx = c.getContext('2d');
+      let stars = [];
+      function resize() {
+        c.width = window.innerWidth;
+        c.height = window.innerHeight;
+        stars = Array.from({ length: 120 }, () => ({
+          x: Math.random() * c.width,
+          y: Math.random() * c.height,
+          r: Math.random() * 1.5 + 0.3,
+          a: Math.random(),
+          da: (Math.random() - 0.5) * 0.008
+        }));
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      function draw() {
+        ctx.clearRect(0, 0, c.width, c.height);
+        for (const s of stars) {
+          s.a += s.da;
+          if (s.a <= 0 || s.a >= 1) s.da *= -1;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+          ctx.fill();
+        }
+        requestAnimationFrame(draw);
+      }
+      draw();
+    })();
+
+    /* ── Live2D ── */
+    let model = null;
+    let app = null;
+    let mouthValue = 0;
+
+    async function initLive2D() {
+      try {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+
+        app = new PIXI.Application({
+          view: document.getElementById('live2d-canvas'),
+          width: W, height: H,
+          transparent: true,
+          antialias: true,
+          resolution: window.devicePixelRatio || 1,
+          autoDensity: true
+        });
+
+        // Shizuku —— Cubism 2.1 官方示例角色（更稳定）
+        const MODEL_URL =
+          'https://cdn.jsdelivr.net/gh/guansss/pixi-live2d-display/test/assets/shizuku/shizuku.model.json';
+
+        model = await PIXI.live2d.Live2DModel.from(MODEL_URL);
+        app.stage.addChild(model);
+
+        // 自适应尺寸：让角色占窗口高度 90%，居中偏下
+        const scale = (H * 0.9) / model.height;
+        model.scale.set(scale);
+        model.x = W / 2 - model.width / 2;
+        model.y = H * 0.05;
+
+        // 自动待机动作
+        model.motion('Idle');
+
+        // 隐藏加载提示
+        document.getElementById('loading').style.opacity = '0';
+        setTimeout(() => document.getElementById('loading').style.display = 'none', 800);
+
+        // 鼠标交互：模型眼睛跟随鼠标
+        document.addEventListener('mousemove', e => {
+          if (!model) return;
+          const nx = (e.clientX / window.innerWidth) * 2 - 1;
+          const ny = (e.clientY / window.innerHeight) * 2 - 1;
+          model.focus(e.clientX, e.clientY);
+        });
+
+        // 口型同步循环
+        app.ticker.add(() => {
+          if (model && model.internalModel) {
+            const coreModel = model.internalModel.coreModel;
+            if (coreModel && coreModel.setParameterValueById) {
+              coreModel.setParameterValueById('ParamMouthOpenY', mouthValue);
+            }
+          }
+        });
+
+        window.addEventListener('resize', () => {
+          const W2 = window.innerWidth;
+          const H2 = window.innerHeight;
+          app.renderer.resize(W2, H2);
+          const s2 = (H2 * 0.9) / (model.height / model.scale.y);
+          model.scale.set(s2);
+          model.x = W2 / 2 - model.width / 2;
+          model.y = H2 * 0.05;
+        });
+
+        console.log('Live2D Shizuku 加载成功');
+      } catch (e) {
+        console.error('Live2D 加载失败:', e);
+        // 加载失败时显示精美的备用界面
+        document.getElementById('loading').innerHTML = `
+          <div class="avatar-placeholder">🎭</div>
+          <h2>A I V O</h2>
+          <p style="opacity:0.7">AI 语音助手已就绪</p>
+        `;
+      }
+    }
+
+    /* ── 供 Python 调用的接口 ── */
+    function setMouthOpen(value) {
+      mouthValue = Math.max(0, Math.min(1, value));
+    }
+
+    function setExpression(name) {
+      if (model && model.internalModel) {
+        try {
+          // Cubism 2 使用 expressions 数组索引
+          const expIndex = parseInt(name.replace('f', '')) - 1;
+          if (expIndex >= 0 && model.internalModel.motionManager) {
+            model.internalModel.motionManager.expressionManager?.setExpression(expIndex);
+          }
+        } catch(e) {
+          console.warn('表情设置失败:', e);
+        }
+      }
+    }
+
+    function triggerMotion(group, index) {
+      if (model && model.motion) {
+        try {
+          model.motion(group, index);
+        } catch(e) {
+          console.warn('动作触发失败:', e);
+        }
+      }
+    }
+
+    // 启动
+    loadDependencies().catch(e => {
+      console.error('依赖加载失败:', e);
+      document.getElementById('loading').innerHTML = `
+        <div class="avatar-placeholder">🎭</div>
+        <h2>A I V O</h2>
+        <p style="opacity:0.7">AI 语音助手已就绪</p>
+      `;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+# AI模型配置
+ai:
+  api_key: "${AI_API_KEY}"
+  base_url: "${AI_BASE_URL}"
+  model: "${AI_MODEL}"
+  temperature: 0.7
+  max_tokens: 2000
+  system_prompt: |
+    你是一个友好、热情的AI虚拟助手，喜欢和用户聊天。请用简洁、自然的语言回复。
+    每次回复必须以情感标签开头，格式为 [EMOTION:xxx]，紧接着是正文，中间无换行。
+    可用情感标签（根据当前回复的主要情绪选择最贴切的一个）：
+    - [EMOTION:happy]    高兴、愉快、开心、兴奋
+    - [EMOTION:shy]      害羞、不好意思、惊喜
+    - [EMOTION:sad]      难过、伤心、遗憾、失落
+    - [EMOTION:worried]  担心、焦虑、烦恼、思考、犹豫
+    - [EMOTION:neutral]  平静、普通陈述
+    示例：[EMOTION:happy]哈哈，这个问题很有趣！让我来解释一下。
+
+# 语音识别配置
+stt:
+  model: "medium"  # tiny, base, small, medium, large (medium 中文识别显著优于 base)
+  language: "zh"
+  device: "cpu"  # cpu or cuda
+  initial_prompt: "以下是普通话的句子。"  # 提示 Whisper 使用简体中文
+
+# 语音合成配置
+tts:
+  voice: "zh-CN-XiaoxiaoNeural"  # 晓晓（女声）
+  rate: "+0%"
+  volume: "+0%"
+
+# VAD配置
+vad:
+  aggressiveness: 1  # 0-3, 降低到1避免过度切断
+  frame_duration: 30  # ms, 10/20/30
+  silence_duration: 2.0  # 秒，避免句子中间停顿被切断
+  min_speech_duration: 0.3  # 秒，更快响应短句
+  energy_threshold: 200.0  # RMS 低于此值直接视为静音，过滤底噪误触发
+
+# Live2D配置
+live2d:
+  model_path: "assets/live2d/default"
+  scale: 1.0
+  auto_blink: true
+  auto_breath: true
+
+# 音频配置
+audio:
+  sample_rate: 16000
+  channels: 1
+  chunk_size: 480  # 30ms at 16kHz
+
+# GUI配置
+gui:
+  window_width: 1200
+  window_height: 800
+  theme: "dark"

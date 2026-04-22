@@ -1,0 +1,32 @@
+# 敏感信息 - 绝不上传
+.env
+
+# Python 编译缓存
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# 运行时产生的本地数据
+logs/
+*.log
+data/history/
+cache/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Claude Code 本地配置
+.claude/
+
+# Live2D 模型文件（通常体积大，自行下载）
+assets/live2d/default/*.model3.json
+
+# 字幕处理临时脚本（项目无关）
+_burn_subs.py
+_gen_srt*.py
+_whisper_step.py
+add_subtitles.py
